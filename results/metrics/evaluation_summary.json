@@ -1,0 +1,36 @@
+{
+  "seeds": [
+    {
+      "seed": 0,
+      "success_rate": 1,
+      "mean_return": 10.86,
+      "mean_steps": 14
+    },
+    {
+      "seed": 1,
+      "success_rate": 1,
+      "mean_return": 10.86,
+      "mean_steps": 14
+    },
+    {
+      "seed": 2,
+      "success_rate": 1,
+      "mean_return": 10.86,
+      "mean_steps": 14
+    },
+    {
+      "seed": 3,
+      "success_rate": 1,
+      "mean_return": 10.86,
+      "mean_steps": 14
+    },
+    {
+      "seed": 4,
+      "success_rate": 1,
+      "mean_return": 10.86,
+      "mean_steps": 14
+    }
+  ],
+  "mean_success_rate": 1.0,
+  "success_rate_stdev": 0.0
+}
