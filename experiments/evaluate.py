@@ -5,21 +5,31 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from agents.baseline import QLearningAgent
+from agents.baseline import FeatureQLearningAgent, QLearningAgent
 from environment import GridWorld
 
 
 def evaluate_policy(
-	agent: QLearningAgent,
+	agent: QLearningAgent | FeatureQLearningAgent,
 	*,
 	episodes: int = 100,
 	max_steps: int = 128,
 	seed: int = 10_000,
+	start: tuple[int, int] | None = None,
+	resource: tuple[int, int] | None = None,
+	goal: tuple[int, int] | None = None,
+	obstacles: frozenset[tuple[int, int]] | None = None,
 ) -> list[dict[str, float | int]]:
 	"""Run frozen greedy episodes and return per-episode metrics."""
 	if episodes < 1:
 		raise ValueError("episodes must be at least 1")
-	env = GridWorld(max_steps=max_steps)
+	env = GridWorld(
+		max_steps=max_steps,
+		start=start,
+		resource=resource,
+		goal=goal,
+		obstacles=obstacles,
+	)
 	results: list[dict[str, float | int]] = []
 	for episode_index in range(episodes):
 		state = env.reset(seed=seed + episode_index)
@@ -27,7 +37,10 @@ def evaluate_policy(
 		collected_resource = False
 		terminated = truncated = False
 		while not (terminated or truncated):
-			action = agent.select_action(state, epsilon=0.0)
+			if isinstance(agent, FeatureQLearningAgent):
+				action = agent.select_action(env, state, epsilon=0.0)
+			else:
+				action = agent.select_action(state, epsilon=0.0)
 			state, reward, terminated, truncated, info = env.step(action)
 			total_reward += reward
 			collected_resource = collected_resource or bool(

@@ -1,0 +1,14 @@
+{
+  "seeds": [
+    {
+      "seed": 7,
+      "success_rate": 0,
+      "mean_return": -1.28,
+      "mean_steps": 128,
+      "world_model_mean_error": 0.034324151814212486,
+      "world_model_visited_state_actions": 444
+    }
+  ],
+  "mean_success_rate": 0.0,
+  "success_rate_stdev": 0.0
+}

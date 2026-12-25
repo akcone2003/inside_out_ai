@@ -1,0 +1,47 @@
+{
+  "ablations": [
+    "full",
+    "no_hierarchy",
+    "no_adaptive_communication",
+    "no_communication"
+  ],
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "episodes_per_seed": 100,
+  "configurations": [
+    {
+      "configuration": "full",
+      "mean_success_rate": 1.0,
+      "success_rate_stdev": 0.0,
+      "mean_steps": 14.0,
+      "steps_stdev": 0.0
+    },
+    {
+      "configuration": "no_hierarchy",
+      "mean_success_rate": 0.0,
+      "success_rate_stdev": 0.0,
+      "mean_steps": 128.0,
+      "steps_stdev": 0.0
+    },
+    {
+      "configuration": "no_adaptive_communication",
+      "mean_success_rate": 1.0,
+      "success_rate_stdev": 0.0,
+      "mean_steps": 14.0,
+      "steps_stdev": 0.0
+    },
+    {
+      "configuration": "no_communication",
+      "mean_success_rate": 1.0,
+      "success_rate_stdev": 0.0,
+      "mean_steps": 14.0,
+      "steps_stdev": 0.0
+    }
+  ],
+  "interpretation": "Success and step metrics measure contribution; they do not alone establish emergence."
+}

@@ -9,8 +9,12 @@ from pathlib import Path
 from statistics import mean, stdev
 from typing import Iterable, Mapping, TypedDict
 
-from agents.baseline import QLearningAgent
-from environment import GridWorld
+from agents.baseline import FeatureQLearningAgent, QLearningAgent
+from environment import LAYOUTS, GridWorld
+from modules.episodic_memory import EpisodicMemory
+from modules.working_memory import WorkingMemory
+from modules.world_model import WorldModel
+from modules.intrinsic_motivation import IntrinsicMotivation
 from experiments.evaluate import evaluate_policy
 
 DEFAULT_CONFIG = {
@@ -23,6 +27,7 @@ DEFAULT_CONFIG = {
 	"epsilon_min": 0.05,
 	"epsilon_decay": 0.995,
 	"max_steps": 128,
+	"intrinsic_weight": 0.0,
 }
 
 
@@ -31,6 +36,8 @@ class SeedSummary(TypedDict):
 	success_rate: float
 	mean_return: float
 	mean_steps: float
+	world_model_mean_error: float
+	world_model_visited_state_actions: int
 
 
 TrainingEpisodeRow = TypedDict(
@@ -43,6 +50,7 @@ TrainingEpisodeRow = TypedDict(
 		"steps": int,
 		"collected_resource": int,
 		"epsilon": float,
+		"layout": str,
 	},
 )
 
@@ -154,6 +162,9 @@ def train_experiment(
 	epsilon_min: float = 0.05,
 	epsilon_decay: float = 0.995,
 	max_steps: int = 128,
+	intrinsic_weight: float = 0.0,
+	training_layouts: tuple[str, ...] = ("original",),
+	agent_type: str = "tabular",
 ) -> TrainingSummary:
 	"""Train one policy per seed, save checkpoints, and evaluate greedily."""
 	if episodes < 1 or evaluation_episodes < 1 or not seeds:
@@ -162,6 +173,15 @@ def train_experiment(
 		raise ValueError("epsilon values must satisfy 0 <= min <= start <= 1")
 	if not 0.0 < epsilon_decay <= 1.0:
 		raise ValueError("epsilon_decay must be in (0, 1]")
+	if intrinsic_weight < 0.0:
+		raise ValueError("intrinsic_weight must be non-negative")
+	unknown_layouts = set(training_layouts) - set(LAYOUTS)
+	if unknown_layouts:
+		raise ValueError(f"unknown training layouts: {sorted(unknown_layouts)}")
+	if not training_layouts:
+		raise ValueError("training_layouts must be non-empty")
+	if agent_type not in ("tabular", "feature"):
+		raise ValueError("agent_type must be 'tabular' or 'feature'")
 
 	root = Path(output_dir)
 	metrics_dir = root / "metrics"
@@ -176,6 +196,12 @@ def train_experiment(
 		"epsilon_min": epsilon_min,
 		"epsilon_decay": epsilon_decay,
 		"max_steps": max_steps,
+		"working_memory_capacity": 8,
+		"episodic_memory_capacity": 5000,
+		"world_model": "tabular",
+		"intrinsic_weight": intrinsic_weight,
+		"training_layouts": list(training_layouts),
+		"agent_type": agent_type,
 		"environment": {
 			"rows": GridWorld.ROWS,
 			"columns": GridWorld.COLUMNS,
@@ -198,23 +224,95 @@ def train_experiment(
 
 	for seed in seeds:
 		env = GridWorld(max_steps=max_steps)
-		agent = QLearningAgent(
-			env,
-			learning_rate=learning_rate,
-			discount_factor=discount_factor,
-			seed=seed,
-		)
+		working_memory = WorkingMemory(capacity=8)
+		episodic_memory = EpisodicMemory(capacity=5000, seed=seed)
+		world_model = WorldModel()
+		intrinsic_motivation = IntrinsicMotivation()
+		agent: FeatureQLearningAgent | QLearningAgent
+		if agent_type == "feature":
+			agent = FeatureQLearningAgent(
+				env,
+				learning_rate=learning_rate,
+				discount_factor=discount_factor,
+				seed=seed,
+			)
+		else:
+			agent = QLearningAgent(
+				env,
+				learning_rate=learning_rate,
+				discount_factor=discount_factor,
+				seed=seed,
+				working_memory=working_memory,
+				episodic_memory=episodic_memory,
+				world_model=world_model,
+				intrinsic_motivation=intrinsic_motivation,
+			)
 		epsilon = epsilon_start
+		world_model_errors: list[float] = []
 
 		for episode in range(episodes):
+			layout_name = training_layouts[episode % len(training_layouts)]
+			layout = LAYOUTS[layout_name]
+			env = GridWorld(
+				max_steps=max_steps,
+				start=layout["start"],
+				resource=layout["resource"],
+				goal=layout["goal"],
+				obstacles=layout["obstacles"],
+			)
 			state = env.reset()
 			total_reward = 0.0
 			collected_resource = False
 			terminated = truncated = False
 			while not (terminated or truncated):
-				action = agent.select_action(state, epsilon)
+				if isinstance(agent, FeatureQLearningAgent):
+					action = agent.select_action(env, state, epsilon)
+				else:
+					action = agent.select_action(state, epsilon)
 				next_state, reward, terminated, truncated, info = env.step(action)
-				agent.update(state, action, reward, next_state, terminated)
+				world_model_error = 0.0
+				if world_model is not None:
+					world_model_error = world_model.observe(
+						state,
+						action,
+						next_state,
+						reward,
+						terminated,
+					)
+				intrinsic_reward = 0.0
+				if intrinsic_motivation is not None:
+					intrinsic_reward = intrinsic_motivation.compute(
+						state,
+						action,
+						world_model_error,
+					)
+				combined_reward = reward + intrinsic_weight * intrinsic_reward
+				if isinstance(agent, FeatureQLearningAgent):
+					old_value = agent.values(env, state)[action]
+					updated_value = agent.update(
+						env,
+						state,
+						action,
+						combined_reward,
+						env,
+						next_state,
+						terminated,
+					)
+				else:
+					old_value = agent.values(state)[action]
+					updated_value = agent.update(
+						state, action, combined_reward, next_state, terminated
+					)
+				prediction_error = updated_value - old_value
+				world_model_errors.append(world_model_error)
+				agent.record_transition(
+					state,
+					action,
+					next_state,
+					reward,
+					terminated,
+					prediction_error,
+				)
 				state = next_state
 				total_reward += reward
 				collected_resource = collected_resource or bool(
@@ -230,6 +328,7 @@ def train_experiment(
 					"steps": env.steps,
 					"collected_resource": int(collected_resource),
 					"epsilon": round(epsilon, 6),
+					"layout": layout_name,
 				}
 			)
 			epsilon = max(epsilon_min, epsilon * epsilon_decay)
@@ -254,12 +353,14 @@ def train_experiment(
 				"success_rate": mean(successes),
 				"mean_return": mean(returns),
 				"mean_steps": mean(steps),
+				"world_model_mean_error": mean(world_model_errors),
+				"world_model_visited_state_actions": len(world_model),
 			}
 		)
 
 	_write_csv(
 		metrics_dir / "training_metrics.csv",
-		["seed", "episode", "return", "success", "steps", "collected_resource", "epsilon"],
+		["seed", "episode", "return", "success", "steps", "collected_resource", "epsilon", "layout"],
 		training_rows,
 	)
 	_write_csv(
@@ -290,6 +391,14 @@ def main() -> None:
 	parser.add_argument("--seeds", type=int, nargs="+", default=DEFAULT_CONFIG["seeds"])
 	parser.add_argument("--output-dir", type=Path, default=Path("results"))
 	parser.add_argument("--max-steps", type=int, default=DEFAULT_CONFIG["max_steps"])
+	parser.add_argument("--intrinsic-weight", type=float, default=DEFAULT_CONFIG["intrinsic_weight"])
+	parser.add_argument("--agent-type", choices=("tabular", "feature"), default="tabular")
+	parser.add_argument(
+		"--training-layouts",
+		nargs="+",
+		choices=tuple(LAYOUTS),
+		default=["original"],
+	)
 	args = parser.parse_args()
 	summary = train_experiment(
 		output_dir=args.output_dir,
@@ -297,6 +406,9 @@ def main() -> None:
 		evaluation_episodes=args.evaluation_episodes,
 		seeds=tuple(args.seeds),
 		max_steps=args.max_steps,
+		intrinsic_weight=args.intrinsic_weight,
+		training_layouts=tuple(args.training_layouts),
+		agent_type=args.agent_type,
 	)
 	print(f"Evaluation mean success rate: {summary['mean_success_rate']:.1%}")
 	for result in summary["seeds"]:

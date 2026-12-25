@@ -4,31 +4,41 @@
       "seed": 0,
       "success_rate": 1,
       "mean_return": 10.86,
-      "mean_steps": 14
+      "mean_steps": 14,
+      "world_model_mean_error": 0.009078295341934753,
+      "world_model_visited_state_actions": 458
     },
     {
       "seed": 1,
       "success_rate": 1,
       "mean_return": 10.86,
-      "mean_steps": 14
+      "mean_steps": 14,
+      "world_model_mean_error": 0.009051036976910872,
+      "world_model_visited_state_actions": 463
     },
     {
       "seed": 2,
       "success_rate": 1,
       "mean_return": 10.86,
-      "mean_steps": 14
+      "mean_steps": 14,
+      "world_model_mean_error": 0.009108535065044249,
+      "world_model_visited_state_actions": 462
     },
     {
       "seed": 3,
       "success_rate": 1,
       "mean_return": 10.86,
-      "mean_steps": 14
+      "mean_steps": 14,
+      "world_model_mean_error": 0.009068271310531176,
+      "world_model_visited_state_actions": 463
     },
     {
       "seed": 4,
       "success_rate": 1,
       "mean_return": 10.86,
-      "mean_steps": 14
+      "mean_steps": 14,
+      "world_model_mean_error": 0.00911998812551112,
+      "world_model_visited_state_actions": 464
     }
   ],
   "mean_success_rate": 1.0,

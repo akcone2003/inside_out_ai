@@ -1,0 +1,28 @@
+{
+  "checkpoint": "results_feature_multi_layout/checkpoints/q_table_seed_7.json",
+  "agent_type": "feature",
+  "episodes_per_layout": 100,
+  "layouts": [
+    {
+      "layout": "original",
+      "success_rate": 0.0,
+      "success_rate_stdev": 0.0,
+      "mean_steps": 128.0,
+      "steps_stdev": 0.0
+    },
+    {
+      "layout": "held_out_a",
+      "success_rate": 1.0,
+      "success_rate_stdev": 0.0,
+      "mean_steps": 14.0,
+      "steps_stdev": 0.0
+    },
+    {
+      "layout": "held_out_b",
+      "success_rate": 1.0,
+      "success_rate_stdev": 0.0,
+      "mean_steps": 14.0,
+      "steps_stdev": 0.0
+    }
+  ]
+}

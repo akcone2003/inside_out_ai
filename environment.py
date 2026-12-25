@@ -2,9 +2,38 @@
 
 from __future__ import annotations
 
-from typing import TypeAlias
+from typing import TypedDict, TypeAlias
 
 State: TypeAlias = tuple[int, int, int]
+
+
+class Layout(TypedDict):
+	start: tuple[int, int]
+	resource: tuple[int, int]
+	goal: tuple[int, int]
+	obstacles: frozenset[tuple[int, int]]
+
+
+LAYOUTS: dict[str, Layout] = {
+	"original": {
+		"start": (0, 0),
+		"resource": (3, 3),
+		"goal": (7, 7),
+		"obstacles": frozenset({(1, 3), (2, 2), (2, 3), (4, 4), (5, 2)}),
+	},
+	"held_out_a": {
+		"start": (0, 7),
+		"resource": (4, 1),
+		"goal": (7, 0),
+		"obstacles": frozenset({(1, 5), (2, 5), (3, 2), (3, 3), (5, 4), (6, 1)}),
+	},
+	"held_out_b": {
+		"start": (7, 7),
+		"resource": (1, 4),
+		"goal": (0, 0),
+		"obstacles": frozenset({(1, 1), (2, 3), (3, 5), (4, 2), (5, 6), (6, 4)}),
+	},
+}
 
 
 class GridWorld:
@@ -39,9 +68,32 @@ class GridWorld:
 	RESOURCE_REWARD = 1.0
 	GOAL_REWARD = 10.0
 
-	def __init__(self, max_steps: int = 128) -> None:
+	def __init__(
+		self,
+		max_steps: int = 128,
+		*,
+		start: tuple[int, int] | None = None,
+		resource: tuple[int, int] | None = None,
+		goal: tuple[int, int] | None = None,
+		obstacles: frozenset[tuple[int, int]] | None = None,
+	) -> None:
 		if max_steps < 1:
 			raise ValueError("max_steps must be at least 1")
+		self.START = start or self.START
+		self.RESOURCE = resource or self.RESOURCE
+		self.GOAL = goal or self.GOAL
+		self.OBSTACLES = obstacles if obstacles is not None else self.OBSTACLES
+
+		positions = (self.START, self.RESOURCE, self.GOAL)
+		if any(not (0 <= row < self.ROWS and 0 <= column < self.COLUMNS) for row, column in positions):
+			raise ValueError("layout positions must be inside the 8x8 grid")
+		if len(set(positions)) != len(positions):
+			raise ValueError("start, resource, and goal must occupy distinct positions")
+		if any(not (0 <= row < self.ROWS and 0 <= column < self.COLUMNS) for row, column in self.OBSTACLES):
+			raise ValueError("obstacles must be inside the 8x8 grid")
+		if set(positions) & self.OBSTACLES:
+			raise ValueError("obstacles cannot overlap start, resource, or goal")
+
 		self.max_steps = max_steps
 		self.agent_position = self.START
 		self.has_resource = False
@@ -115,6 +167,27 @@ class GridWorld:
 			"steps": self.steps,
 		}
 		return self._state(), reward, self._terminated, self._truncated, info
+
+	def observation(self) -> tuple[tuple[int, ...], ...]:
+		"""Return a 8x8 layout-aware observation with stable entity codes."""
+		grid: list[tuple[int, ...]] = []
+		for row in range(self.ROWS):
+			cells: list[int] = []
+			for column in range(self.COLUMNS):
+				position = (row, column)
+				if position in self.OBSTACLES:
+					code = 1
+				elif position == self.agent_position:
+					code = 2
+				elif position == self.RESOURCE and not self.has_resource:
+					code = 3
+				elif position == self.GOAL:
+					code = 4
+				else:
+					code = 0
+				cells.append(code)
+			grid.append(tuple(cells))
+		return tuple(grid)
 
 	def render(self) -> str:
 		"""Return a readable ASCII representation of the current grid."""

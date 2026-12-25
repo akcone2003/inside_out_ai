@@ -1,6 +1,6 @@
 import unittest
 
-from environment import GridWorld
+from environment import LAYOUTS, GridWorld
 
 
 class GridWorldTests(unittest.TestCase):
@@ -82,6 +82,20 @@ class GridWorldTests(unittest.TestCase):
         self.assertTrue(truncated)
         with self.assertRaises(RuntimeError):
             env.step(GridWorld.DOWN)
+
+    def test_named_layouts_are_valid(self) -> None:
+        for layout in LAYOUTS.values():
+            env = GridWorld(
+                start=layout["start"],
+                resource=layout["resource"],
+                goal=layout["goal"],
+                obstacles=layout["obstacles"],
+            )
+            self.assertEqual(env.reset(), (*env.START, 0))
+
+    def test_custom_layout_rejects_overlap(self) -> None:
+        with self.assertRaises(ValueError):
+            GridWorld(start=(0, 0), resource=(0, 0), goal=(7, 7))
 
     def test_render_shows_entities_and_obstacles(self) -> None:
         rendered = GridWorld().render()
